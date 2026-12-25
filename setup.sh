@@ -55,7 +55,7 @@ fi
 # --- INSTALL REQUIREMENTS ---
 if [ -f "pyproject.toml" ]; then
   info "Installing dependencies from pyproject.toml using uv..."
-  uv sync --dev
+  uv sync
 else
   error "No pyproject.toml found!"
   exit 1
@@ -63,7 +63,7 @@ fi
 
 # --- ENABLE PRE-COMMIT HOOKS ---
 info "Installing pre-commit and enabling git hooks..."
-pre-commit install
+uv run pre-commit install
 
 # --- CREATE .env.example IF NEEDED ---
 if [ ! -f ".env.example" ]; then
