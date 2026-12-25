@@ -1,29 +1,37 @@
+import json
 import logging
-import sqlite3  # type: ignore
-from typing import Any
+import sqlite3
+from typing import Any, NamedTuple, cast
 
 logger = logging.getLogger(__name__)
 
 DB_PATH = "weather_bot.db"
 
 
+class AlertUser(NamedTuple):
+    user_id: int
+    lat: float
+    lon: float
+    location_name: str
+    timezone: str | None  # IANA name; None until the first forecast is fetched
+    alerts: list[tuple[str, str]]  # (alert_type, alert_time)
+
+
 def init_database(db_path: str = DB_PATH) -> None:
     """Initialize SQLite database for user preferences and alerts."""
     with sqlite3.connect(db_path) as conn:
         cursor = conn.cursor()
-        cursor.execute(
-            """
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 user_id INTEGER PRIMARY KEY,
                 username TEXT,
                 location_lat REAL,
                 location_lon REAL,
-                location_name TEXT
+                location_name TEXT,
+                timezone TEXT
             )
-        """
-        )
-        cursor.execute(
-            """
+        """)
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS alerts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER,
@@ -33,17 +41,27 @@ def init_database(db_path: str = DB_PATH) -> None:
                 active BOOLEAN DEFAULT 1,
                 FOREIGN KEY (user_id) REFERENCES users (user_id)
             )
-        """
-        )
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS forecast_cache (
-                location_key TEXT PRIMARY KEY,
-                forecast_data TEXT,
-                cached_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS alert_state (
+                user_id INTEGER,
+                alert_type TEXT,
+                state TEXT,
+                PRIMARY KEY (user_id, alert_type)
             )
-        """
-        )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS forecast_snapshots (
+                user_id INTEGER,
+                target_date TEXT,
+                forecast TEXT,
+                PRIMARY KEY (user_id, target_date)
+            )
+        """)
+        # Databases created before timezones were stored lack this column
+        columns = [row[1] for row in cursor.execute("PRAGMA table_info(users)")]
+        if "timezone" not in columns:
+            cursor.execute("ALTER TABLE users ADD COLUMN timezone TEXT")
         conn.commit()
 
 
@@ -55,7 +73,7 @@ def save_user_location(
     location_name: str,
     db_path: str = DB_PATH,
 ) -> None:
-    """Save user location to database."""
+    """Save user location, resetting everything derived from the previous one."""
     with sqlite3.connect(db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
@@ -66,6 +84,11 @@ def save_user_location(
             VALUES (?, ?, ?, ?, ?)
         """,
             (user_id, username, lat, lon, location_name),
+        )
+        cursor.execute("DELETE FROM forecast_snapshots WHERE user_id = ?", (user_id,))
+        cursor.execute(
+            "DELETE FROM alert_state WHERE user_id = ? AND alert_type = 'sunny'",
+            (user_id,),
         )
         conn.commit()
 
@@ -95,15 +118,19 @@ def save_alert(
     conditions: str,
     db_path: str = DB_PATH,
 ) -> None:
-    """Save user alert to database."""
+    """Save user alert, unless the same alert is already active."""
     with sqlite3.connect(db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
             """
             INSERT INTO alerts (user_id, alert_type, alert_time, conditions)
-            VALUES (?, ?, ?, ?)
+            SELECT ?, ?, ?, ?
+            WHERE NOT EXISTS (
+                SELECT 1 FROM alerts
+                WHERE user_id = ? AND alert_type = ? AND active = 1
+            )
         """,
-            (user_id, alert_type, alert_time, conditions),
+            (user_id, alert_type, alert_time, conditions, user_id, alert_type),
         )
         conn.commit()
 
@@ -114,7 +141,7 @@ def get_user_alerts(user_id: int, db_path: str = DB_PATH) -> list[tuple[str, str
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT alert_type, alert_time, conditions FROM alerts
+            SELECT DISTINCT alert_type, alert_time, conditions FROM alerts
             WHERE user_id = ? AND active = 1
         """,
             (user_id,),
@@ -130,37 +157,80 @@ def deactivate_user_alerts(user_id: int, db_path: str = DB_PATH) -> None:
         conn.commit()
 
 
-def get_alerts_to_send(
-    current_time: str, db_path: str = DB_PATH
-) -> list[tuple[Any, ...]]:
-    """Get all alerts to send at the current time."""
+def get_alert_users(db_path: str = DB_PATH) -> list[AlertUser]:
+    """Get every user with active alerts, with their distinct (type, time) alerts."""
     with sqlite3.connect(db_path) as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            """
+        rows = conn.execute("""
             SELECT DISTINCT u.user_id, u.location_lat, u.location_lon,
-                u.location_name, a.alert_type
+                u.location_name, u.timezone, a.alert_type, a.alert_time
             FROM users u
             JOIN alerts a ON u.user_id = a.user_id
-            WHERE a.alert_time = ? AND a.active = 1
-        """,
-            (current_time,),
+            WHERE a.active = 1
+            ORDER BY u.user_id
+            """).fetchall()
+    users: dict[int, AlertUser] = {}
+    for user_id, lat, lon, name, timezone, alert_type, alert_time in rows:
+        user = users.setdefault(
+            user_id, AlertUser(user_id, lat, lon, name, timezone, [])
         )
-        return cursor.fetchall()
+        user.alerts.append((alert_type, alert_time))
+    return list(users.values())
 
 
-def get_sunny_alert_users(
-    db_path: str = DB_PATH,
-) -> list[tuple[int, float, float, str]]:
-    """Get all users with an active sunny alert."""
+def save_user_timezone(user_id: int, timezone: str, db_path: str = DB_PATH) -> None:
     with sqlite3.connect(db_path) as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            """
-            SELECT DISTINCT u.user_id, u.location_lat, u.location_lon, u.location_name
-            FROM users u
-            JOIN alerts a ON u.user_id = a.user_id
-            WHERE a.alert_type = 'sunny' AND a.active = 1
-            """
+        conn.execute(
+            "UPDATE users SET timezone = ? WHERE user_id = ?", (timezone, user_id)
         )
-        return cursor.fetchall()
+
+
+def get_alert_state(
+    user_id: int, alert_type: str, db_path: str = DB_PATH
+) -> str | None:
+    """Get the marker saved when this alert was last handled."""
+    with sqlite3.connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT state FROM alert_state WHERE user_id = ? AND alert_type = ?",
+            (user_id, alert_type),
+        ).fetchone()
+    return None if row is None else str(row[0])
+
+
+def set_alert_state(
+    user_id: int, alert_type: str, state: str, db_path: str = DB_PATH
+) -> None:
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO alert_state (user_id, alert_type, state) "
+            "VALUES (?, ?, ?)",
+            (user_id, alert_type, state),
+        )
+
+
+def save_forecast_snapshot(
+    user_id: int, target_date: str, forecast: dict[str, Any], db_path: str = DB_PATH
+) -> None:
+    """Remember a day's forecast, dropping the user's snapshots older than a week."""
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO forecast_snapshots "
+            "(user_id, target_date, forecast) VALUES (?, ?, ?)",
+            (user_id, target_date, json.dumps(forecast)),
+        )
+        conn.execute(
+            "DELETE FROM forecast_snapshots "
+            "WHERE user_id = ? AND target_date < date(?, '-7 days')",
+            (user_id, target_date),
+        )
+
+
+def get_forecast_snapshot(
+    user_id: int, target_date: str, db_path: str = DB_PATH
+) -> dict[str, Any] | None:
+    with sqlite3.connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT forecast FROM forecast_snapshots "
+            "WHERE user_id = ? AND target_date = ?",
+            (user_id, target_date),
+        ).fetchone()
+    return None if row is None else cast(dict[str, Any], json.loads(row[0]))

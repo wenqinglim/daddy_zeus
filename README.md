@@ -27,28 +27,23 @@ pyenv activate daddy_zeus_env
 
 ## 3. Configuration
 
-Edit the .env.example file and replace `YOUR_TELEGRAM_BOT_TOKEN` with your actual bot token.
-Save as .env
+Copy `.env.example` to `.env` and replace `YOUR_TELEGRAM_BOT_TOKEN` with your actual bot token.
+`bot/config.py` is no longer used; if you have one, move its token to `.env`.
 
 ## 4. Running the Bot
 
 ```bash
-uv run bot/main.py
+uv run python -m bot.main
 ```
 
-# Setting up Sunny Alert Scheduler (Cron)
+Alerts are sent by the bot itself while it is running, so no cron job is needed.
+If you set one up for an earlier version, remove it.
 
-To enable 1-hour-before-sunny-weather alerts, schedule the alert scheduler to run every 60 minutes using cron:
+## 5. Running the Tests
 
-1. Open your crontab:
-   ```bash
-   crontab -e
-   ```
-2. Add this line (adjust the path as needed):
-   ```cron
-   */60 * * * * cd /path/to/your/project && uv run bot/alert_scheduler.py
-   ```
-   This will check for upcoming sunny weather and send alerts 1 hour before, if needed.
+```bash
+uv run pytest
+```
 
 # Telegram Weather Bot Features
 
@@ -58,9 +53,9 @@ To enable 1-hour-before-sunny-weather alerts, schedule the alert scheduler to ru
 - Displays UV index forecast
 
 ### ✅ Sunscreen/Umbrella Reminders
-- Daily alerts at 8:00 AM
+- Sent at 8:00 AM local time, on days that need one
 - Recommends umbrella based on rain probability
-- Recommends sunscreen based on UV index
+- Recommends sunscreen based on the day's highest UV index
 
 ### ✅ Location-Based Weather
 - Users can share location or set coordinates manually
@@ -68,14 +63,13 @@ To enable 1-hour-before-sunny-weather alerts, schedule the alert scheduler to ru
 - Shows weather stats for user's location
 
 ### ✅ Sunny Weather Alerts
-- Configurable alerts for sunny weather
-- Morning notifications when sunny weather is forecast
-- Based on WMO weather codes
+- One notification per sunny spell, about 2 hours before it starts
+- Only for daylight hours, and only sent between 7 AM and 9 PM local time
+- Based on WMO weather codes (clear or mainly clear)
 
 ### ✅ Forecast Change Notifications
-- Evening alerts about forecast changes
-- Notifies users about updates to tomorrow's weather
-- Helps users stay informed about changing conditions
+- Sent at 6:00 PM local time if tomorrow's forecast changed since the previous evening
+- Compares conditions, high temperature (3°C or more) and rain chance (30 points or more)
 
 ## Bot Commands
 

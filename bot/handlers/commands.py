@@ -252,10 +252,8 @@ async def handle_location(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     lon = update.message.location.longitude
     location_name = f"Lat: {lat:.2f}, Lon: {lon:.2f}"
     save_user_location(user_id, username, lat, lon, location_name)
-    await update.message.reply_text(
-        f"""📍 Location saved: {location_name}\n
-        \nUse /weather to get your local weather forecast!"""
-    )
+    await update.message.reply_text(f"""📍 Location saved: {location_name}\n
+        \nUse /weather to get your local weather forecast!""")
 
 
 async def geocode_city(city_name: str) -> tuple[float, float, str] | None:
@@ -263,7 +261,7 @@ async def geocode_city(city_name: str) -> tuple[float, float, str] | None:
     Resolve a city name to (lat, lon, display_name) using Open-Meteo geocoding API.
     """
     url = "https://geocoding-api.open-meteo.com/v1/search"
-    params = {"name": city_name, "count": 1, "language": "en"}
+    params: dict[str, str | int] = {"name": city_name, "count": 1, "language": "en"}
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(url, params=params) as resp:
@@ -288,13 +286,11 @@ async def location_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if update.message is None:
         return
     if not context.args:
-        await update.message.reply_text(
-            """
+        await update.message.reply_text("""
             Please provide a city name or latitude and longitude:\n
             /location <city name>\n
             /location <latitude> <longitude>
-            \n\nExamples: /location London or /location 51.5074 -0.1278"""
-        )
+            \n\nExamples: /location London or /location 51.5074 -0.1278""")
         return
     # Try to parse as lat/lon first
     if len(context.args) == 2:
@@ -307,10 +303,8 @@ async def location_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             username = update.effective_user.username or "Unknown"
             location_name = f"Lat: {lat:.2f}, Lon: {lon:.2f}"
             save_user_location(user_id, username, lat, lon, location_name)
-            await update.message.reply_text(
-                f"""📍 Location saved: {location_name}\n
-                \nUse /weather to get your local weather forecast!"""
-            )
+            await update.message.reply_text(f"""📍 Location saved: {location_name}\n
+                \nUse /weather to get your local weather forecast!""")
             return
         except ValueError:
             pass  # Fall through to city name
@@ -329,7 +323,5 @@ async def location_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     user_id = update.effective_user.id
     username = update.effective_user.username or "Unknown"
     save_user_location(user_id, username, lat, lon, display_name)
-    await update.message.reply_text(
-        f"""📍 Location saved: {display_name}\n\n
-        Use /weather to get your local weather forecast!"""
-    )
+    await update.message.reply_text(f"""📍 Location saved: {display_name}\n\n
+        Use /weather to get your local weather forecast!""")

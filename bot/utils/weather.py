@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 async def get_weather_data(lat: float, lon: float) -> dict[str, Any] | None:
     """Fetch weather data from Open-Meteo API"""
     base_url = "https://api.open-meteo.com/v1/forecast"
-    params = {
+    params: dict[str, str | float] = {
         "latitude": lat,
         "longitude": lon,
         "current": (
@@ -41,7 +41,7 @@ async def get_weather_data(lat: float, lon: float) -> dict[str, Any] | None:
 async def get_uv_forecast(lat: float, lon: float) -> dict[str, Any] | None:
     """Get UV index forecast from Open-Meteo"""
     base_url = "https://api.open-meteo.com/v1/forecast"
-    params = {
+    params: dict[str, str | float] = {
         "latitude": lat,
         "longitude": lon,
         "daily": "uv_index_max",
@@ -59,25 +59,28 @@ async def get_uv_forecast(lat: float, lon: float) -> dict[str, Any] | None:
         return None
 
 
-async def get_hourly_weather_data(lat: float, lon: float) -> dict[str, Any] | None:
-    """Fetch hourly weather_code and time from Open-Meteo API for the next 24 hours."""
+async def get_alert_forecast(lat: float, lon: float) -> dict[str, Any] | None:
+    """Fetch the hourly and daily forecast that alerts need, for 3 local days."""
     base_url = "https://api.open-meteo.com/v1/forecast"
-    params = {
+    params: dict[str, str | float] = {
         "latitude": lat,
         "longitude": lon,
-        "hourly": "weather_code",
+        "hourly": "weather_code,is_day",
+        "daily": (
+            "weather_code,temperature_2m_max,"
+            "precipitation_probability_max,uv_index_max"
+        ),
         "timezone": "auto",
-        "forecast_days": 2,  # To ensure we get at least 24 hours
+        "forecast_days": 3,
     }
     try:
-        async with aiohttp.ClientSession() as session:
+        timeout = aiohttp.ClientTimeout(total=20)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.get(base_url, params=params) as response:
                 if response.status == 200:
-                    data = await response.json()
-                    return cast(dict[str, Any], data)
-                else:
-                    logger.error(f"Open-Meteo API error (hourly): {response.status}")
-                    return None
+                    return cast(dict[str, Any], await response.json())
+                logger.error(f"Open-Meteo API error (alerts): {response.status}")
+                return None
     except Exception as e:
-        logger.error(f"Error fetching hourly weather data: {e}")
+        logger.error(f"Error fetching alert forecast: {e!r}")
         return None
