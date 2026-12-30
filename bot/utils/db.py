@@ -7,6 +7,9 @@ logger = logging.getLogger(__name__)
 
 DB_PATH = "weather_bot.db"
 
+# user_id is the ID of the chat that the settings belong to: a user's own ID for private
+# chats, or a (negative) group ID.
+
 
 class AlertUser(NamedTuple):
     user_id: int
@@ -155,6 +158,17 @@ def deactivate_user_alerts(user_id: int, db_path: str = DB_PATH) -> None:
         cursor = conn.cursor()
         cursor.execute("UPDATE alerts SET active = 0 WHERE user_id = ?", (user_id,))
         conn.commit()
+
+
+def migrate_chat(old_id: int, new_id: int, db_path: str = DB_PATH) -> None:
+    """Move a chat's settings to its new ID, keeping any the new ID already has."""
+    with sqlite3.connect(db_path) as conn:
+        for table in ("users", "alerts", "alert_state", "forecast_snapshots"):
+            conn.execute(
+                f"UPDATE OR IGNORE {table} SET user_id = ? WHERE user_id = ?",
+                (new_id, old_id),
+            )
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (old_id,))
 
 
 def get_alert_users(db_path: str = DB_PATH) -> list[AlertUser]:

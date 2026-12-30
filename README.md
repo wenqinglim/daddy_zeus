@@ -71,6 +71,12 @@ uv run pytest
 - Sent at 6:00 PM local time if tomorrow's forecast changed since the previous evening
 - Compares conditions, high temperature (3°C or more) and rain chance (30 points or more)
 
+### ✅ Group Chats
+- Add the bot to a group, set a location with `/location London`, then choose alerts with `/alerts`
+- Alerts are posted in the group. Each group has its own location and alerts, separate from its members' private ones
+- Only group admins can change the group's location or alerts; anyone can use `/weather` and view the alerts
+- Location pins shared in a group are ignored
+
 ## Bot Commands
 
 - `/start` - Welcome message and instructions

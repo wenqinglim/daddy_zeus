@@ -10,7 +10,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from telegram import Bot  # type: ignore
-from telegram.error import Forbidden  # type: ignore
+from telegram.error import ChatMigrated, Forbidden  # type: ignore
 from telegram.ext import Application, ContextTypes  # type: ignore
 
 from bot.utils.db import (
@@ -19,6 +19,7 @@ from bot.utils.db import (
     get_alert_state,
     get_alert_users,
     get_forecast_snapshot,
+    migrate_chat,
     save_forecast_snapshot,
     save_user_timezone,
     set_alert_state,
@@ -66,8 +67,12 @@ async def process_alerts(bot: Bot, now: datetime) -> None:
         try:
             await _process_user(bot, user, now)
         except Forbidden:
-            logger.info(f"User {user.user_id} blocked the bot; deactivating alerts")
+            logger.info(f"Chat {user.user_id} removed the bot; deactivating alerts")
             deactivate_user_alerts(user.user_id)
+        except ChatMigrated as e:
+            # The next check sends the alert to the new ID
+            logger.info(f"Group {user.user_id} is now {e.new_chat_id}")
+            migrate_chat(user.user_id, e.new_chat_id)
         except Exception:
             logger.exception(f"Failed to process alerts for user {user.user_id}")
 
@@ -104,7 +109,7 @@ async def _process_user(bot: Bot, user: AlertUser, now: datetime) -> None:
                 await _send_rain_uv(bot, user, forecast, local_now.date())
             elif alert_type == "forecast_change":
                 await _send_forecast_change(bot, user, forecast, local_now.date())
-        except Forbidden:
+        except (Forbidden, ChatMigrated):
             raise
         except Exception:
             # One failing alert must not block the user's other alerts
