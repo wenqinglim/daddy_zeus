@@ -1,12 +1,12 @@
 import asyncio
 import logging
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 from telegram import Bot  # type: ignore
 
 from bot.config import BOT_TOKEN
-from bot.utils.db import DB_PATH, get_sunny_alert_users
+from bot.utils.db import DB_PATH, get_sunny_alert_users, init_database
 from bot.utils.weather import get_hourly_weather_data
 
 # Setup logging
@@ -106,11 +106,11 @@ async def process_sunny_alerts() -> None:
             continue
         times = weather["hourly"].get("time", [])
         codes = weather["hourly"].get("weather_code", [])
+        # Times are naive and local to the location (the request uses timezone=auto)
+        local_tz = timezone(timedelta(seconds=weather["utc_offset_seconds"]))
         for t_str, code in zip(times, codes, strict=False):
             try:
-                t = datetime.fromisoformat(t_str)
-                if t.tzinfo is None:
-                    t = t.replace(tzinfo=UTC)
+                t = datetime.fromisoformat(t_str).replace(tzinfo=local_tz)
             except Exception:
                 continue
             # Only consider times in the future
@@ -130,6 +130,7 @@ async def process_sunny_alerts() -> None:
 
 
 def main() -> None:
+    init_database()
     asyncio.run(process_sunny_alerts())
 
 

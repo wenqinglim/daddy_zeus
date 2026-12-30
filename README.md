@@ -27,13 +27,23 @@ pyenv activate daddy_zeus_env
 
 ## 3. Configuration
 
-Edit the .env.example file and replace `YOUR_TELEGRAM_BOT_TOKEN` with your actual bot token.
-Save as .env
+Copy `.env.example` to `.env` and replace `YOUR_TELEGRAM_BOT_TOKEN` with your actual bot token:
+
+```bash
+cp .env.example .env
+```
+
+`bot/config.py` reads the token from `.env` (or from a `BOT_TOKEN` environment
+variable, which takes priority). It is tracked by git, so never put the token in it.
+
+> **Upgrading an older clone?** `bot/config.py` used to be an untracked file holding
+> your token, and `git pull` overwrites it without warning. Before pulling, copy the
+> token into `.env` and move the old `bot/config.py` out of the project.
 
 ## 4. Running the Bot
 
 ```bash
-uv run bot/main.py
+uv run -m bot.main
 ```
 
 ## 5. Running the Checks
@@ -58,7 +68,7 @@ To enable 1-hour-before-sunny-weather alerts, schedule the alert scheduler to ru
    ```
 2. Add this line (adjust the path as needed):
    ```cron
-   */60 * * * * cd /path/to/your/project && uv run bot/alert_scheduler.py
+   */60 * * * * cd /path/to/your/project && uv run -m bot.alert_scheduler
    ```
    This will check for upcoming sunny weather and send alerts 1 hour before, if needed.
 

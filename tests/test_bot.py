@@ -20,6 +20,7 @@ def test_main_starts_polling_with_handlers(monkeypatch: pytest.MonkeyPatch) -> N
     bot_main.main()
     assert len(started) == 1
     assert len(started[0].handlers[0]) == 7
+    assert get_user_location(USER_ID) is None  # the tables exist
 
 
 async def test_start_lists_commands(send: Send, telegram: FakeTelegram) -> None:

@@ -2,10 +2,9 @@
 the Telegram Bot API and Open-Meteo."""
 
 import json
-import sys
+import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import aiohttp
@@ -20,11 +19,8 @@ USER_ID = 42
 USER = {"id": USER_ID, "is_bot": False, "first_name": "Zeus", "username": "zeus"}
 CHAT = {"id": 42, "type": "private"}
 
-# bot/config.py is gitignored, so it is missing in CI. Always replacing it also
-# keeps a developer's real token out of the tests.
-_config = ModuleType("bot.config")
-_config.BOT_TOKEN = TOKEN  # type: ignore[attr-defined]
-sys.modules["bot.config"] = _config
+# Takes priority over .env, which keeps a developer's real token out of the tests.
+os.environ["BOT_TOKEN"] = TOKEN
 
 from bot.handlers.callbacks import register_callback_handlers  # noqa: E402
 from bot.handlers.commands import register_command_handlers  # noqa: E402
@@ -88,6 +84,7 @@ class FakeOpenMeteo:
                 "weather_code": [61],
                 "uv_index_max": [7.2],
             },
+            "utc_offset_seconds": 0,
             "hourly": {"time": [], "weather_code": []},
         }
         self.places: dict[str, dict[str, Any]] = {
@@ -124,10 +121,9 @@ class FakeResponse:
 
 
 @pytest.fixture(autouse=True)
-def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A fresh database per test: DB_PATH is relative to the working directory."""
+def working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No database at first: DB_PATH is relative to the working directory."""
     monkeypatch.chdir(tmp_path)
-    init_database()
 
 
 @pytest.fixture(autouse=True)
@@ -146,6 +142,7 @@ def telegram() -> FakeTelegram:
 
 @pytest_asyncio.fixture
 async def app(telegram: FakeTelegram) -> AsyncIterator[Application]:
+    init_database()  # bot.main does this at startup
     application = Application.builder().token(TOKEN).request(telegram).build()
     register_command_handlers(application)
     register_callback_handlers(application)
