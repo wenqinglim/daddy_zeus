@@ -70,7 +70,7 @@ async def weather_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if not location:
         if update.message is not None:
             await update.message.reply_text(
-                "Please set a location first using /setlocation."
+                "Please set a location first, for example: /location London"
             )
         return
     lat, lon, location_name = location

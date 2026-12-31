@@ -116,7 +116,7 @@ async def _process_user(bot: Bot, user: AlertUser, now: datetime) -> None:
         except BadRequest as e:
             if e.message.lower() == "chat not found":
                 raise Forbidden(e.message) from e
-            logger.exception(f"Failed {alert_type} alert for chat {user.user_id}")
+            logger.warning(f"Failed {alert_type} alert for chat {user.user_id}: {e}")
         except Exception:
             # One failing alert must not block the user's other alerts
             logger.exception(f"Failed {alert_type} alert for user {user.user_id}")
