@@ -8,7 +8,8 @@ import pytest
 from telegram.error import Forbidden, NetworkError  # type: ignore
 
 from bot import alert_scheduler
-from bot.utils import db
+from bot.utils import db, weather
+from tests.conftest import FakeOpenMeteo
 
 ALERT_TIMES = {
     "sunny": "next_sunny_hour",
@@ -196,3 +197,45 @@ async def test_missing_forecast_is_retried_later() -> None:
             sim.bot, datetime(2026, 6, 1, 8, tzinfo=UTC)
         )
     assert len(await sim.run("2026-06-01T08:15", 1)) == 1
+
+
+async def test_bad_alert_time_does_not_block_other_alerts() -> None:
+    sim = Sim("UTC", "sunny")
+    db.save_alert(1, "rain_uv", "8am", "")
+    sim.weather.sunny_hours = {12, 13}
+    assert len(await sim.run("2026-06-01T08:00", 4)) == 1
+
+
+async def test_daily_alert_is_retried_until_the_forecast_covers_today() -> None:
+    sim = Sim("UTC", "rain_uv")
+    sim.weather.daily["2026-06-01"] = {"precipitation_probability_max": 90}
+    fetch = sim.weather.fetch
+
+    async def without_days(lat: float, lon: float) -> dict[str, Any]:
+        forecast = await fetch(lat, lon)
+        return forecast | {"daily": {key: [] for key in forecast["daily"]}}
+
+    with patch.object(sim.weather, "fetch", without_days):
+        assert await sim.run("2026-06-01T08:00", 0.5) == []
+    sent = await sim.run("2026-06-01T08:30", 1)
+    assert [when for when, _ in sent] == ["01 08:30"]
+
+
+async def test_nearby_users_share_a_forecast_for_an_hour(
+    open_meteo: FakeOpenMeteo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = 0.0
+    monkeypatch.setattr(weather.time, "monotonic", lambda: clock)
+    open_meteo.status = 500
+    assert await weather.get_alert_forecast(51.501, -0.121) is None
+    open_meteo.status = 200  # The failure wasn't cached
+    for minutes, lat, requests in (
+        (0, 51.501, 2),
+        (15, 51.502, 2),
+        (45, 51.501, 2),
+        (45, 48.85, 3),
+        (60, 51.501, 4),
+    ):
+        clock = minutes * 60.0
+        assert await weather.get_alert_forecast(lat, -0.121) == open_meteo.forecast
+        assert len(open_meteo.requests) == requests

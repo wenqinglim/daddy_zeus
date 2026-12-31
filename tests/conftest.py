@@ -24,6 +24,7 @@ os.environ["BOT_TOKEN"] = TOKEN
 
 from bot.handlers.callbacks import register_callback_handlers  # noqa: E402
 from bot.handlers.commands import register_command_handlers  # noqa: E402
+from bot.utils import weather  # noqa: E402
 from bot.utils.db import init_database  # noqa: E402
 
 
@@ -133,6 +134,7 @@ def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def open_meteo(monkeypatch: pytest.MonkeyPatch) -> FakeOpenMeteo:
     fake = FakeOpenMeteo()
+    weather._alert_forecasts.clear()
     monkeypatch.setattr(
         aiohttp.ClientSession, "get", lambda self, url, params: fake.get(url, params)
     )

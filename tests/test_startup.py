@@ -1,5 +1,10 @@
 import logging
+import os
+import shutil
 import sqlite3
+import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import patch
 
 from telegram.ext import Application  # type: ignore
@@ -44,3 +49,16 @@ def test_same_alert_is_saved_once() -> None:
     db.deactivate_user_alerts(1)
     db.save_alert(1, "sunny", "next_sunny_hour", "clear_sky")
     assert len(db.get_user_alerts(1)) == 1
+
+
+def test_missing_token_is_reported(tmp_path: Path) -> None:
+    shutil.copytree(Path(main.__file__).parent, tmp_path / "bot")
+    result = subprocess.run(
+        [sys.executable, "-m", "bot.main"],
+        cwd=tmp_path,
+        env={k: v for k, v in os.environ.items() if k != "BOT_TOKEN"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert "BOT_TOKEN not found" in result.stderr

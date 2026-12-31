@@ -94,6 +94,7 @@ def save_user_location(
             (user_id, username, lat, lon, location_name),
         )
         cursor.execute("DELETE FROM forecast_snapshots WHERE user_id = ?", (user_id,))
+        # Daily alerts keep their state, so moving doesn't send today's a second time
         cursor.execute(
             "DELETE FROM alert_state WHERE user_id = ? AND alert_type = 'sunny'",
             (user_id,),
