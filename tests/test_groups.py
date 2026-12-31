@@ -199,3 +199,38 @@ async def test_scheduler_posts_to_group_and_handles_id_change_and_removal() -> N
     chats = [call.kwargs["chat_id"] for call in bot.send_message.call_args_list]
     assert chats == [GROUP, -1001, -1001]
     assert db.get_alert_users() == []
+
+
+@pytest.mark.parametrize(
+    ("error", "kept"),
+    [
+        (BadRequest("Chat not found"), False),
+        (BadRequest("Not enough rights to send text messages to the chat"), True),
+    ],
+)
+async def test_only_an_unreachable_chat_loses_its_alerts(
+    error: Exception, kept: bool
+) -> None:
+    db.save_user_location(GROUP, "Family", *LONDON)
+    db.save_alert(GROUP, "rain_uv", "08:00", "")
+    forecast = {
+        "timezone": "UTC",
+        "daily": {
+            "time": ["2026-06-01"],
+            "precipitation_probability_max": [90],
+            "uv_index_max": [1],
+        },
+    }
+    bot = AsyncMock()
+    bot.send_message.side_effect = error
+    with patch.object(
+        alert_scheduler, "get_alert_forecast", AsyncMock(return_value=forecast)
+    ):
+        await alert_scheduler.process_alerts(bot, datetime(2026, 6, 1, 8, tzinfo=UTC))
+    bot.send_message.assert_awaited_once()
+    assert bool(db.get_alert_users()) == kept
+
+
+async def test_missing_location_hint_works_in_groups(telegram: Telegram) -> None:
+    await telegram.tap(GROUP, ADMIN, "alert_sunny")
+    assert "/location London" in telegram.sent("editMessageText")[0]["text"]

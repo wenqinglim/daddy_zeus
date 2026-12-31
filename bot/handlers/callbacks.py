@@ -65,7 +65,7 @@ async def setup_sunny_alert(query: Any, chat_id: int) -> None:
     location = get_user_location(chat_id)
     if not location:
         await query.edit_message_text(
-            "Please set your location first using /setlocation"
+            "Please set your location first, for example: /location London"
         )
         return
     save_alert(chat_id, "sunny", "next_sunny_hour", "clear_sky")
@@ -80,7 +80,7 @@ async def setup_rain_uv_alert(query: Any, chat_id: int) -> None:
     location = get_user_location(chat_id)
     if not location:
         await query.edit_message_text(
-            "Please set your location first using /setlocation"
+            "Please set your location first, for example: /location London"
         )
         return
     save_alert(chat_id, "rain_uv", "08:00", "rain_or_high_uv")
@@ -95,7 +95,7 @@ async def setup_forecast_change_alert(query: Any, chat_id: int) -> None:
     location = get_user_location(chat_id)
     if not location:
         await query.edit_message_text(
-            "Please set your location first using /setlocation"
+            "Please set your location first, for example: /location London"
         )
         return
     save_alert(chat_id, "forecast_change", "18:00", "any_change")

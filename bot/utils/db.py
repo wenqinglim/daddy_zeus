@@ -24,7 +24,8 @@ def init_database(db_path: str = DB_PATH) -> None:
     """Initialize SQLite database for user preferences and alerts."""
     with sqlite3.connect(db_path) as conn:
         cursor = conn.cursor()
-        cursor.execute("""
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS users (
                 user_id INTEGER PRIMARY KEY,
                 username TEXT,
@@ -33,8 +34,10 @@ def init_database(db_path: str = DB_PATH) -> None:
                 location_name TEXT,
                 timezone TEXT
             )
-        """)
-        cursor.execute("""
+        """
+        )
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS alerts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER,
@@ -44,23 +47,28 @@ def init_database(db_path: str = DB_PATH) -> None:
                 active BOOLEAN DEFAULT 1,
                 FOREIGN KEY (user_id) REFERENCES users (user_id)
             )
-        """)
-        cursor.execute("""
+        """
+        )
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS alert_state (
                 user_id INTEGER,
                 alert_type TEXT,
                 state TEXT,
                 PRIMARY KEY (user_id, alert_type)
             )
-        """)
-        cursor.execute("""
+        """
+        )
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS forecast_snapshots (
                 user_id INTEGER,
                 target_date TEXT,
                 forecast TEXT,
                 PRIMARY KEY (user_id, target_date)
             )
-        """)
+        """
+        )
         # Databases created before timezones were stored lack this column
         columns = [row[1] for row in cursor.execute("PRAGMA table_info(users)")]
         if "timezone" not in columns:
@@ -89,6 +97,7 @@ def save_user_location(
             (user_id, username, lat, lon, location_name),
         )
         cursor.execute("DELETE FROM forecast_snapshots WHERE user_id = ?", (user_id,))
+        # Daily alerts keep their state, so moving doesn't send today's a second time
         cursor.execute(
             "DELETE FROM alert_state WHERE user_id = ? AND alert_type = 'sunny'",
             (user_id,),
@@ -174,14 +183,16 @@ def migrate_chat(old_id: int, new_id: int, db_path: str = DB_PATH) -> None:
 def get_alert_users(db_path: str = DB_PATH) -> list[AlertUser]:
     """Get every user with active alerts, with their distinct (type, time) alerts."""
     with sqlite3.connect(db_path) as conn:
-        rows = conn.execute("""
+        rows = conn.execute(
+            """
             SELECT DISTINCT u.user_id, u.location_lat, u.location_lon,
                 u.location_name, u.timezone, a.alert_type, a.alert_time
             FROM users u
             JOIN alerts a ON u.user_id = a.user_id
             WHERE a.active = 1
             ORDER BY u.user_id
-            """).fetchall()
+            """
+        ).fetchall()
     users: dict[int, AlertUser] = {}
     for user_id, lat, lon, name, timezone, alert_type, alert_time in rows:
         user = users.setdefault(

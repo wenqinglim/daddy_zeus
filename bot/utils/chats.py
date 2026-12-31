@@ -14,7 +14,7 @@ ADMINS_ONLY = "Only group admins can change this group's settings."
 
 
 def chat_name(chat: Chat) -> str:
-    return chat.title or chat.username or "Unknown"
+    return chat.title or chat.username or chat.first_name or "Unknown"
 
 
 async def can_change_settings(update: Update) -> bool:

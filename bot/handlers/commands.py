@@ -265,12 +265,17 @@ async def handle_location(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     lon = update.message.location.longitude
     location_name = f"Lat: {lat:.2f}, Lon: {lon:.2f}"
     save_user_location(chat.id, chat_name(chat), lat, lon, location_name)
-    await update.message.reply_text(f"""📍 Location saved: {location_name}\n
-        \nUse /weather to get your local weather forecast!""")
+    await update.message.reply_text(
+        f"""📍 Location saved: {location_name}\n
+        \nUse /weather to get your local weather forecast!"""
+    )
 
 
 async def handle_migration(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Keep a group's settings when Telegram upgrades it and gives it a new ID."""
+    """Keep a group's settings when Telegram upgrades it and gives it a new ID.
+
+    The alert scheduler does the same if it finds out first; repeating it is harmless.
+    """
     if update.message is not None and update.message.migrate_to_chat_id is not None:
         migrate_chat(update.message.chat.id, update.message.migrate_to_chat_id)
 
@@ -305,11 +310,13 @@ async def location_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if update.message is None:
         return
     if not context.args:
-        await update.message.reply_text("""
+        await update.message.reply_text(
+            """
             Please provide a city name or latitude and longitude:\n
             /location <city name>\n
             /location <latitude> <longitude>
-            \n\nExamples: /location London or /location 51.5074 -0.1278""")
+            \n\nExamples: /location London or /location 51.5074 -0.1278"""
+        )
         return
     if not await can_change_settings(update):
         await update.message.reply_text(ADMINS_ONLY)
@@ -322,8 +329,10 @@ async def location_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             lon = float(context.args[1])
             location_name = f"Lat: {lat:.2f}, Lon: {lon:.2f}"
             save_user_location(chat.id, chat_name(chat), lat, lon, location_name)
-            await update.message.reply_text(f"""📍 Location saved: {location_name}\n
-                \nUse /weather to get your local weather forecast!""")
+            await update.message.reply_text(
+                f"""📍 Location saved: {location_name}\n
+                \nUse /weather to get your local weather forecast!"""
+            )
             return
         except ValueError:
             pass  # Fall through to city name
@@ -338,5 +347,7 @@ async def location_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
     lat, lon, display_name = geocode
     save_user_location(chat.id, chat_name(chat), lat, lon, display_name)
-    await update.message.reply_text(f"""📍 Location saved: {display_name}\n\n
-        Use /weather to get your local weather forecast!""")
+    await update.message.reply_text(
+        f"""📍 Location saved: {display_name}\n\n
+        Use /weather to get your local weather forecast!"""
+    )

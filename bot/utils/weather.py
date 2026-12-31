@@ -1,9 +1,15 @@
 import logging
+import time
 from typing import Any, cast
 
 import aiohttp  # type: ignore
 
 logger = logging.getLogger(__name__)
+
+# Alerts are checked every 15 minutes, but Open-Meteo updates hourly and limits daily
+# requests. Just under an hour, so that every fourth check fetches again.
+ALERT_FORECAST_TTL = 55 * 60
+_alert_forecasts: dict[tuple[float, float], tuple[float, dict[str, Any]]] = {}
 
 
 async def get_weather_data(lat: float, lon: float) -> dict[str, Any] | None:
@@ -60,7 +66,16 @@ async def get_uv_forecast(lat: float, lon: float) -> dict[str, Any] | None:
 
 
 async def get_alert_forecast(lat: float, lon: float) -> dict[str, Any] | None:
-    """Fetch the hourly and daily forecast that alerts need, for 3 local days."""
+    """Get the hourly and daily forecast that alerts need, for 3 local days.
+
+    Users within about 1 km of each other share one cached forecast."""
+    place = lat, lon = round(lat, 2), round(lon, 2)
+    now = time.monotonic()
+    for key, (expires, _) in list(_alert_forecasts.items()):
+        if expires <= now:
+            del _alert_forecasts[key]
+    if place in _alert_forecasts:
+        return _alert_forecasts[place][1]
     base_url = "https://api.open-meteo.com/v1/forecast"
     params: dict[str, str | float] = {
         "latitude": lat,
@@ -78,7 +93,9 @@ async def get_alert_forecast(lat: float, lon: float) -> dict[str, Any] | None:
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.get(base_url, params=params) as response:
                 if response.status == 200:
-                    return cast(dict[str, Any], await response.json())
+                    forecast = cast(dict[str, Any], await response.json())
+                    _alert_forecasts[place] = (now + ALERT_FORECAST_TTL, forecast)
+                    return forecast
                 logger.error(f"Open-Meteo API error (alerts): {response.status}")
                 return None
     except Exception as e:

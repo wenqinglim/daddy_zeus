@@ -10,7 +10,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from telegram import Bot  # type: ignore
-from telegram.error import ChatMigrated, Forbidden  # type: ignore
+from telegram.error import BadRequest, ChatMigrated, Forbidden  # type: ignore
 from telegram.ext import Application, ContextTypes  # type: ignore
 
 from bot.utils.db import (
@@ -67,6 +67,8 @@ async def process_alerts(bot: Bot, now: datetime) -> None:
         try:
             await _process_user(bot, user, now)
         except Forbidden:
+            # Blocked, kicked, or the group was deleted. Being muted in a group is only
+            # a BadRequest, which keeps the alerts.
             logger.info(f"Chat {user.user_id} removed the bot; deactivating alerts")
             deactivate_user_alerts(user.user_id)
         except ChatMigrated as e:
@@ -111,6 +113,10 @@ async def _process_user(bot: Bot, user: AlertUser, now: datetime) -> None:
                 await _send_forecast_change(bot, user, forecast, local_now.date())
         except (Forbidden, ChatMigrated):
             raise
+        except BadRequest as e:
+            if e.message.lower() == "chat not found":
+                raise Forbidden(e.message) from e
+            logger.exception(f"Failed {alert_type} alert for chat {user.user_id}")
         except Exception:
             # One failing alert must not block the user's other alerts
             logger.exception(f"Failed {alert_type} alert for user {user.user_id}")
@@ -121,9 +127,13 @@ def _is_due(
 ) -> bool:
     if alert_type == "sunny":
         return SUNNY_SEND_FROM_HOUR <= local_now.hour < SUNNY_SEND_UNTIL_HOUR
-    start = datetime.combine(
-        local_now.date(), time.fromisoformat(alert_time), tzinfo=local_now.tzinfo
-    )
+    try:
+        set_time = time.fromisoformat(alert_time)
+    except ValueError:
+        # Must not block the user's other alerts
+        logger.error(f"Bad {alert_type} time {alert_time!r} for user {user_id}")
+        return False
+    start = datetime.combine(local_now.date(), set_time, tzinfo=local_now.tzinfo)
     if not start <= local_now < start + DAILY_ALERT_GRACE:
         return False
     return get_alert_state(user_id, alert_type) != local_now.date().isoformat()
@@ -134,6 +144,7 @@ def _is_due(
 
 def find_sunny_spells(forecast: dict[str, Any]) -> list[tuple[datetime, datetime]]:
     """Return (start, end) of each run of consecutive sunny daylight hours."""
+    # Alerts look only 2 hours ahead, so a clock change later in the forecast is moot
     tz = timezone(timedelta(seconds=forecast["utc_offset_seconds"]))
     hourly = forecast["hourly"]
     spells: list[tuple[datetime, datetime]] = []
@@ -207,7 +218,7 @@ async def _send_rain_uv(
 ) -> None:
     day = daily_forecast(forecast, today)
     if day is None:
-        return
+        return  # Not marked as handled: retried until DAILY_ALERT_GRACE ends
     advice = rain_uv_advice(day)
     if advice:
         await bot.send_message(
@@ -256,7 +267,7 @@ async def _send_forecast_change(
 
     tomorrow = daily_forecast(forecast, today + timedelta(days=1))
     if tomorrow is None:
-        return
+        return  # Not marked as handled: retried until DAILY_ALERT_GRACE ends
     previous = get_forecast_snapshot(user.user_id, tomorrow["time"])
     changes = describe_changes(previous, tomorrow) if previous else []
     if changes:
