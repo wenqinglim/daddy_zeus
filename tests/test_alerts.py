@@ -1,5 +1,6 @@
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
@@ -221,21 +222,44 @@ async def test_daily_alert_is_retried_until_the_forecast_covers_today() -> None:
     assert [when for when, _ in sent] == ["01 08:30"]
 
 
+@pytest.fixture
+def set_clock(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], None]:
+    """Set the forecast cache's clock, in minutes."""
+
+    def _set(minutes: float) -> None:
+        clock = SimpleNamespace(monotonic=lambda: minutes * 60)
+        monkeypatch.setattr(weather, "time", clock)
+
+    return _set
+
+
 async def test_nearby_users_share_a_forecast_for_an_hour(
-    open_meteo: FakeOpenMeteo, monkeypatch: pytest.MonkeyPatch
+    open_meteo: FakeOpenMeteo, set_clock: Callable[[float], None]
 ) -> None:
-    clock = 0.0
-    monkeypatch.setattr(weather.time, "monotonic", lambda: clock)
-    open_meteo.status = 500
-    assert await weather.get_alert_forecast(51.501, -0.121) is None
-    open_meteo.status = 200  # The failure wasn't cached
     for minutes, lat, requests in (
-        (0, 51.501, 2),
-        (15, 51.502, 2),
-        (45, 51.501, 2),
-        (45, 48.85, 3),
-        (60, 51.501, 4),
+        (0, 51.501, 1),
+        (15, 51.502, 1),
+        (45, 51.501, 1),
+        (45, 48.85, 2),
+        (60, 51.501, 3),
     ):
-        clock = minutes * 60.0
+        set_clock(minutes)
         assert await weather.get_alert_forecast(lat, -0.121) == open_meteo.forecast
         assert len(open_meteo.requests) == requests
+
+
+@pytest.mark.parametrize(("status", "retry_after"), [(500, 15), (429, 60)])
+async def test_failed_fetch_is_not_repeated_at_once(
+    open_meteo: FakeOpenMeteo,
+    set_clock: Callable[[float], None],
+    status: int,
+    retry_after: int,
+) -> None:
+    open_meteo.status = status
+    for minutes in (0, 5, retry_after - 10):
+        set_clock(minutes)
+        assert await weather.get_alert_forecast(51.5, -0.12) is None
+    assert len(open_meteo.requests) == 1
+    open_meteo.status = 200
+    set_clock(retry_after)
+    assert await weather.get_alert_forecast(51.5, -0.12) == open_meteo.forecast

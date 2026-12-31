@@ -118,7 +118,7 @@ def _is_due(
         return SUNNY_SEND_FROM_HOUR <= local_now.hour < SUNNY_SEND_UNTIL_HOUR
     try:
         set_time = time.fromisoformat(alert_time)
-    except ValueError:
+    except (TypeError, ValueError):
         # Must not block the user's other alerts
         logger.error(f"Bad {alert_type} time {alert_time!r} for user {user_id}")
         return False

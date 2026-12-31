@@ -9,7 +9,10 @@ logger = logging.getLogger(__name__)
 # Alerts are checked every 15 minutes, but Open-Meteo updates hourly and limits daily
 # requests. Just under an hour, so that every fourth check fetches again.
 ALERT_FORECAST_TTL = 55 * 60
-_alert_forecasts: dict[tuple[float, float], tuple[float, dict[str, Any]]] = {}
+# Failures are remembered until the next check, so nearby users don't each repeat them
+ALERT_FAILURE_TTL = 10 * 60
+# Per place: when the entry expires, and the forecast (None if fetching it failed)
+_alert_forecasts: dict[tuple[float, float], tuple[float, dict[str, Any] | None]] = {}
 
 
 async def get_weather_data(lat: float, lon: float) -> dict[str, Any] | None:
@@ -76,6 +79,7 @@ async def get_alert_forecast(lat: float, lon: float) -> dict[str, Any] | None:
             del _alert_forecasts[key]
     if place in _alert_forecasts:
         return _alert_forecasts[place][1]
+    _alert_forecasts[place] = (now + ALERT_FAILURE_TTL, None)  # Until it succeeds
     base_url = "https://api.open-meteo.com/v1/forecast"
     params: dict[str, str | float] = {
         "latitude": lat,
@@ -97,6 +101,8 @@ async def get_alert_forecast(lat: float, lon: float) -> dict[str, Any] | None:
                     _alert_forecasts[place] = (now + ALERT_FORECAST_TTL, forecast)
                     return forecast
                 logger.error(f"Open-Meteo API error (alerts): {response.status}")
+                if response.status == 429:  # Rate limited: more requests don't help
+                    _alert_forecasts[place] = (now + ALERT_FORECAST_TTL, None)
                 return None
     except Exception as e:
         logger.error(f"Error fetching alert forecast: {e!r}")
