@@ -263,7 +263,7 @@ async def geocode_city(city_name: str) -> tuple[float, float, str] | None:
     Resolve a city name to (lat, lon, display_name) using Open-Meteo geocoding API.
     """
     url = "https://geocoding-api.open-meteo.com/v1/search"
-    params = {"name": city_name, "count": 1, "language": "en"}
+    params: dict[str, str | int] = {"name": city_name, "count": 1, "language": "en"}
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(url, params=params) as resp:

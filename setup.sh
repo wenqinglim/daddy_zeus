@@ -55,7 +55,7 @@ fi
 # --- INSTALL REQUIREMENTS ---
 if [ -f "pyproject.toml" ]; then
   info "Installing dependencies from pyproject.toml using uv..."
-  uv sync --dev
+  uv sync --extra dev
 else
   error "No pyproject.toml found!"
   exit 1
@@ -63,7 +63,7 @@ fi
 
 # --- ENABLE PRE-COMMIT HOOKS ---
 info "Installing pre-commit and enabling git hooks..."
-pre-commit install
+uv run pre-commit install
 
 # --- CREATE .env.example IF NEEDED ---
 if [ ! -f ".env.example" ]; then
@@ -74,4 +74,4 @@ fi
 info "Setup complete!"
 echo "To activate your environment in the future, run:"
 echo "  pyenv activate $VENV_NAME"
-echo "Remember to set your BOT_TOKEN environment variable (see .env.example) before running the bot!" 
+echo "Remember to copy .env.example to .env and set BOT_TOKEN in it before running the bot!" 

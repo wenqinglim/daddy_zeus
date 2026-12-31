@@ -9,6 +9,9 @@ __pycache__/
 # Keys
 config.py
 
+# Bot database (contains user locations)
+weather_bot.db*
+
 # Distribution / packaging
 .Python
 build/

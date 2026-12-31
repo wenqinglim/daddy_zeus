@@ -2,10 +2,9 @@
 the Telegram Bot API and Open-Meteo."""
 
 import json
-import sys
+import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import aiohttp
@@ -20,14 +19,12 @@ USER_ID = 42
 USER = {"id": USER_ID, "is_bot": False, "first_name": "Zeus", "username": "zeus"}
 CHAT = {"id": 42, "type": "private"}
 
-# bot/config.py is gitignored, so it is missing in CI. Always replacing it also
-# keeps a developer's real token out of the tests.
-_config = ModuleType("bot.config")
-_config.BOT_TOKEN = TOKEN  # type: ignore[attr-defined]
-sys.modules["bot.config"] = _config
+# Takes priority over .env, which keeps a developer's real token out of the tests.
+os.environ["BOT_TOKEN"] = TOKEN
 
 from bot.handlers.callbacks import register_callback_handlers  # noqa: E402
 from bot.handlers.commands import register_command_handlers  # noqa: E402
+from bot.utils import weather  # noqa: E402
 from bot.utils.db import init_database  # noqa: E402
 
 
@@ -36,6 +33,10 @@ class FakeTelegram(BaseRequest):
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    @property
+    def read_timeout(self) -> float | None:
+        return None
 
     async def initialize(self) -> None: ...
 
@@ -133,6 +134,7 @@ def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def open_meteo(monkeypatch: pytest.MonkeyPatch) -> FakeOpenMeteo:
     fake = FakeOpenMeteo()
+    weather._alert_forecasts.clear()
     monkeypatch.setattr(
         aiohttp.ClientSession, "get", lambda self, url, params: fake.get(url, params)
     )

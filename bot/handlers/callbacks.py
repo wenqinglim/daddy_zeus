@@ -59,10 +59,9 @@ async def setup_sunny_alert(query: Any, user_id: int) -> None:
         return
     save_alert(user_id, "sunny", "next_sunny_hour", "clear_sky")
     await query.edit_message_text(
-        """
-        ☀️ Sunny weather alert set!\n\n
-        You'll receive a notification 2 hours before any sunny weather is forecast in your area.
-        """  # noqa: E501
+        "☀️ Sunny weather alert set!\n\n"
+        "You'll be notified about 2 hours before each sunny spell in your area, "
+        "between 7 AM and 9 PM."
     )
 
 
@@ -76,8 +75,8 @@ async def setup_rain_uv_alert(query: Any, user_id: int) -> None:
     save_alert(user_id, "rain_uv", "08:00", "rain_or_high_uv")
     await query.edit_message_text(
         "🌂☀️ Rain/UV reminder set!\n\n"
-        "You'll receive daily reminders at 8:00 AM about bringing an umbrella or "
-        "applying sunscreen based on the forecast."
+        "You'll get a reminder at 8:00 AM on days when the forecast calls for an "
+        "umbrella or sunscreen."
     )
 
 
@@ -92,7 +91,7 @@ async def setup_forecast_change_alert(query: Any, user_id: int) -> None:
     await query.edit_message_text(
         "📅 Forecast change alert set!\n\n"
         "You'll be notified at 6:00 PM about any significant changes to "
-        "tomorrow's weather forecast."
+        "tomorrow's weather forecast. The first comparison is made tomorrow evening."
     )
 
 
