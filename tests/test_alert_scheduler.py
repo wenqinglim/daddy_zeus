@@ -97,6 +97,15 @@ def test_no_alert_after_unsubscribing(
     assert telegram.calls == []
 
 
+def test_missing_utc_offset_does_not_crash(
+    telegram: FakeTelegram, open_meteo: FakeOpenMeteo
+) -> None:
+    set_forecast(open_meteo, hours_ahead=3, code=CLEAR)
+    del open_meteo.forecast["utc_offset_seconds"]
+    alert_scheduler.main()
+    assert telegram.calls == []
+
+
 def test_weather_api_failure_does_not_crash(
     telegram: FakeTelegram, open_meteo: FakeOpenMeteo
 ) -> None:

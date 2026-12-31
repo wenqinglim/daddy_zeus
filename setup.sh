@@ -74,4 +74,4 @@ fi
 info "Setup complete!"
 echo "To activate your environment in the future, run:"
 echo "  pyenv activate $VENV_NAME"
-echo "Remember to set your BOT_TOKEN environment variable (see .env.example) before running the bot!" 
+echo "Remember to copy .env.example to .env and set BOT_TOKEN in it before running the bot!" 

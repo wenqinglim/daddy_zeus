@@ -101,7 +101,7 @@ async def process_sunny_alerts() -> None:
     now = datetime.now(UTC)
     for user_id, lat, lon, location_name in users:
         weather = await get_hourly_weather_data(lat, lon)
-        if not weather or "hourly" not in weather:
+        if not weather or not {"hourly", "utc_offset_seconds"} <= weather.keys():
             logger.warning(f"No hourly weather for user {user_id}")
             continue
         times = weather["hourly"].get("time", [])
