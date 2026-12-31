@@ -36,6 +36,18 @@ Save as .env
 uv run bot/main.py
 ```
 
+## 5. Running the Checks
+
+```bash
+uv sync --extra dev
+uv run pytest
+```
+
+The tests fake Telegram and Open-Meteo, so they need no bot token or network. CI
+runs them on every pull request, along with ruff, black, isort, mypy and a secrets
+scan. Claude also reviews each pull request when it opens; mention `@claude` in a
+PR comment to ask for more.
+
 # Setting up Sunny Alert Scheduler (Cron)
 
 To enable 1-hour-before-sunny-weather alerts, schedule the alert scheduler to run every 60 minutes using cron:
