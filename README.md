@@ -39,11 +39,17 @@ uv run python -m bot.main
 Alerts are sent by the bot itself while it is running, so no cron job is needed.
 If you set one up for an earlier version, remove it.
 
-## 5. Running the Tests
+## 5. Running the Checks
 
 ```bash
+uv sync --extra dev
 uv run pytest
 ```
+
+The tests fake Telegram and Open-Meteo, so they need no bot token or network. CI
+runs them on every pull request, along with ruff, black, isort, mypy and a secrets
+scan. Claude also reviews each pull request when it opens; mention `@claude` in a
+PR comment to ask for more.
 
 # Telegram Weather Bot Features
 
