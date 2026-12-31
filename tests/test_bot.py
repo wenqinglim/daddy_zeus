@@ -19,7 +19,7 @@ def test_main_starts_polling_with_handlers(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(Application, "run_polling", lambda self: started.append(self))
     bot_main.main()
     assert len(started) == 1
-    assert len(started[0].handlers[0]) == 7
+    assert len(started[0].handlers[0]) == 8
 
 
 async def test_start_lists_commands(send: Send, telegram: FakeTelegram) -> None:
@@ -32,7 +32,7 @@ async def test_weather_needs_a_location(
     send: Send, telegram: FakeTelegram, open_meteo: FakeOpenMeteo
 ) -> None:
     await send("/weather")
-    assert "set your location first" in telegram.texts[-1]
+    assert "set a location first" in telegram.texts[-1]
     assert open_meteo.requests == []
 
 
@@ -130,4 +130,4 @@ async def test_alert_lifecycle(
 
     await press("delete_alerts")
     await press("view_alerts")
-    assert "don't have any active alerts" in telegram.texts[-1]
+    assert "no active alerts" in telegram.texts[-1]

@@ -2,7 +2,12 @@ import logging
 from typing import Any
 
 import aiohttp  # type: ignore
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update  # type: ignore
+from telegram import (  # type: ignore
+    Chat,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Update,
+)
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -11,7 +16,8 @@ from telegram.ext import (
     filters,
 )
 
-from bot.utils.db import get_user_location, save_user_location
+from bot.utils.chats import ADMINS_ONLY, can_change_settings, chat_name
+from bot.utils.db import get_user_location, migrate_chat, save_user_location
 from bot.utils.weather import get_uv_forecast, get_weather_data
 
 logger = logging.getLogger(__name__)
@@ -23,7 +29,11 @@ def register_command_handlers(app: Application) -> None:
     app.add_handler(CommandHandler("setlocation", setlocation_command))
     app.add_handler(CommandHandler("location", location_command))
     app.add_handler(CommandHandler("alerts", alerts_command))
-    app.add_handler(MessageHandler(filters.LOCATION, handle_location))
+    # Private chats only: a pin shared in a group is usually meant for its members
+    app.add_handler(
+        MessageHandler(filters.LOCATION & filters.ChatType.PRIVATE, handle_location)
+    )
+    app.add_handler(MessageHandler(filters.StatusUpdate.MIGRATE, handle_migration))
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -45,6 +55,8 @@ Commands:
 /setlocation - Set your location
 /alerts - Manage your weather alerts
 /help - Show this help message
+
+You can also add me to a group. An admin can set its location with /location <city name>, then use /alerts to notify the whole group.
         """  # noqa: E501
     if update.message is not None:
         await update.message.reply_text(welcome_text)
@@ -52,15 +64,13 @@ Commands:
 
 async def weather_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle /weather command"""
-    if update.effective_user is None:
+    if update.effective_chat is None:
         return
-    user_id = update.effective_user.id
-    location = get_user_location(user_id)
+    location = get_user_location(update.effective_chat.id)
     if not location:
         if update.message is not None:
             await update.message.reply_text(
-                "Please set your location first using /setlocation or "
-                "share your location."
+                "Please set a location first, for example: /location London"
             )
         return
     lat, lon, location_name = location
@@ -211,6 +221,12 @@ async def setlocation_command(
 ) -> None:
     if update.message is None:
         return
+    if update.message.chat.type != Chat.PRIVATE:
+        await update.message.reply_text(
+            "A group admin can set this group's location with /location <city name>"
+            "\n\nExample: /location London"
+        )
+        return
     keyboard = [
         [InlineKeyboardButton("Share Location", callback_data="share_location")],
         [InlineKeyboardButton("Enter Manually", callback_data="manual_location")],
@@ -244,18 +260,24 @@ async def alerts_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def handle_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.message is None or update.message.location is None:
         return
-    if update.effective_user is None:
-        return
-    user_id = update.effective_user.id
-    username = update.effective_user.username or "Unknown"
+    chat = update.message.chat
     lat = update.message.location.latitude
     lon = update.message.location.longitude
     location_name = f"Lat: {lat:.2f}, Lon: {lon:.2f}"
-    save_user_location(user_id, username, lat, lon, location_name)
+    save_user_location(chat.id, chat_name(chat), lat, lon, location_name)
     await update.message.reply_text(
         f"""📍 Location saved: {location_name}\n
         \nUse /weather to get your local weather forecast!"""
     )
+
+
+async def handle_migration(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Keep a group's settings when Telegram upgrades it and gives it a new ID.
+
+    The alert scheduler does the same if it finds out first; repeating it is harmless.
+    """
+    if update.message is not None and update.message.migrate_to_chat_id is not None:
+        migrate_chat(update.message.chat.id, update.message.migrate_to_chat_id)
 
 
 async def geocode_city(city_name: str) -> tuple[float, float, str] | None:
@@ -296,17 +318,17 @@ async def location_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             \n\nExamples: /location London or /location 51.5074 -0.1278"""
         )
         return
+    if not await can_change_settings(update):
+        await update.message.reply_text(ADMINS_ONLY)
+        return
+    chat = update.message.chat
     # Try to parse as lat/lon first
     if len(context.args) == 2:
         try:
             lat = float(context.args[0])
             lon = float(context.args[1])
-            if update.effective_user is None:
-                return
-            user_id = update.effective_user.id
-            username = update.effective_user.username or "Unknown"
             location_name = f"Lat: {lat:.2f}, Lon: {lon:.2f}"
-            save_user_location(user_id, username, lat, lon, location_name)
+            save_user_location(chat.id, chat_name(chat), lat, lon, location_name)
             await update.message.reply_text(
                 f"""📍 Location saved: {location_name}\n
                 \nUse /weather to get your local weather forecast!"""
@@ -324,11 +346,7 @@ async def location_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
         return
     lat, lon, display_name = geocode
-    if update.effective_user is None:
-        return
-    user_id = update.effective_user.id
-    username = update.effective_user.username or "Unknown"
-    save_user_location(user_id, username, lat, lon, display_name)
+    save_user_location(chat.id, chat_name(chat), lat, lon, display_name)
     await update.message.reply_text(
         f"""📍 Location saved: {display_name}\n\n
         Use /weather to get your local weather forecast!"""
