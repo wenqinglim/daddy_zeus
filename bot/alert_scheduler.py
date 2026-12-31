@@ -86,7 +86,7 @@ async def send_sunny_alert(
     try:
         message = (
             f"☀️ Sunny weather is forecast for {location_name} at {alert_time}!\n"
-            f"This is your reminder 2 hours before sunny weather."
+            f"You get this reminder up to 2 hours before sunny weather."
         )
         await bot.send_message(chat_id=user_id, text=message)
         logger.info(f"Sent sunny alert to user {user_id} for {alert_time}")
@@ -116,17 +116,14 @@ async def process_sunny_alerts() -> None:
             # Only consider times in the future
             if t <= now:
                 continue
-            # If clear sky (code 0), and 2 hour before is within the next 2 hours
-            if code == 0:
-                alert_time = t - timedelta(hours=2)
-                # If alert_time is within the next 2 hours
-                if 0 <= (alert_time - now).total_seconds() <= 7200:
-                    alert_time_str = t.strftime("%Y-%m-%d %H:00")
-                    if not has_sent_alert_in_past_n_hours(user_id, alert_time_str):
-                        await send_sunny_alert(
-                            bot, user_id, location_name, t.strftime("%H:%M")
-                        )
-                        mark_alert_sent(user_id, alert_time_str)
+            # Clear sky (code 0) starting within the next 2 hours
+            if code == 0 and t - now <= timedelta(hours=2):
+                alert_time_str = t.strftime("%Y-%m-%d %H:00")
+                if not has_sent_alert_in_past_n_hours(user_id, alert_time_str):
+                    await send_sunny_alert(
+                        bot, user_id, location_name, t.strftime("%H:%M")
+                    )
+                    mark_alert_sent(user_id, alert_time_str)
 
 
 def main() -> None:

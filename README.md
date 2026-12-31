@@ -60,7 +60,7 @@ PR comment to ask for more.
 
 # Setting up Sunny Alert Scheduler (Cron)
 
-To enable 1-hour-before-sunny-weather alerts, schedule the alert scheduler to run every 60 minutes using cron:
+To get alerts up to 2 hours before sunny weather, schedule the alert scheduler to run every 60 minutes using cron:
 
 1. Open your crontab:
    ```bash
@@ -70,7 +70,7 @@ To enable 1-hour-before-sunny-weather alerts, schedule the alert scheduler to ru
    ```cron
    */60 * * * * cd /path/to/your/project && uv run -m bot.alert_scheduler
    ```
-   This will check for upcoming sunny weather and send alerts 1 hour before, if needed.
+   This will check for upcoming sunny weather and send alerts up to 2 hours before, if needed.
 
 # Telegram Weather Bot Features
 

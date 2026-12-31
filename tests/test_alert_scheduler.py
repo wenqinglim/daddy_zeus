@@ -46,7 +46,7 @@ def set_forecast(
 def test_sunny_alert_is_sent_only_once(
     telegram: FakeTelegram, open_meteo: FakeOpenMeteo
 ) -> None:
-    time = set_forecast(open_meteo, hours_ahead=3, code=CLEAR)
+    time = set_forecast(open_meteo, hours_ahead=2, code=CLEAR)
     alert_scheduler.main()
     alert_scheduler.main()
     [(name, params)] = telegram.calls
@@ -59,7 +59,7 @@ def test_sunny_alert_is_sent_only_once(
 def test_alert_outside_utc_uses_local_time(
     telegram: FakeTelegram, open_meteo: FakeOpenMeteo, utc_offset: float
 ) -> None:
-    time = set_forecast(open_meteo, 3, CLEAR, utc_offset)
+    time = set_forecast(open_meteo, 2, CLEAR, utc_offset)
     alert_scheduler.main()
     assert len(telegram.texts) == 1
     assert f"London at {time}" in telegram.texts[0]
@@ -69,16 +69,16 @@ def test_alert_outside_utc_uses_local_time(
 def test_no_alert_when_only_the_local_clock_matches(
     telegram: FakeTelegram, open_meteo: FakeOpenMeteo, utc_offset: int
 ) -> None:
-    # Three hours ahead if the local time were misread as UTC.
-    set_forecast(open_meteo, 3 - utc_offset, CLEAR, utc_offset)
+    # Two hours ahead if the local time were misread as UTC.
+    set_forecast(open_meteo, 2 - utc_offset, CLEAR, utc_offset)
     alert_scheduler.main()
     assert telegram.calls == []
 
 
 @pytest.mark.parametrize(
     ("hours_ahead", "code"),
-    [(3, RAIN), (1, CLEAR), (6, CLEAR), (-1, CLEAR)],
-    ids=["not sunny", "too soon", "too far ahead", "already past"],
+    [(2, RAIN), (3, CLEAR), (-1, CLEAR)],
+    ids=["not sunny", "too far ahead", "already past"],
 )
 def test_no_alert(
     telegram: FakeTelegram, open_meteo: FakeOpenMeteo, hours_ahead: int, code: int
@@ -91,7 +91,7 @@ def test_no_alert(
 def test_no_alert_after_unsubscribing(
     telegram: FakeTelegram, open_meteo: FakeOpenMeteo
 ) -> None:
-    set_forecast(open_meteo, hours_ahead=3, code=CLEAR)
+    set_forecast(open_meteo, hours_ahead=2, code=CLEAR)
     deactivate_user_alerts(42)
     alert_scheduler.main()
     assert telegram.calls == []
@@ -100,7 +100,7 @@ def test_no_alert_after_unsubscribing(
 def test_missing_utc_offset_does_not_crash(
     telegram: FakeTelegram, open_meteo: FakeOpenMeteo
 ) -> None:
-    set_forecast(open_meteo, hours_ahead=3, code=CLEAR)
+    set_forecast(open_meteo, hours_ahead=2, code=CLEAR)
     del open_meteo.forecast["utc_offset_seconds"]
     alert_scheduler.main()
     assert telegram.calls == []
